@@ -1,4 +1,4 @@
-# voltage-battery-level.monitor
+# voltage-battery-level-monitor
 
 KDE Plasma 6 widget (Miniprogramm) that estimates the **real** battery charge from
 the cell voltage (`/sys/class/power_supply/BAT0/voltage_now`).
