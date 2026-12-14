@@ -6,6 +6,6 @@
   <group name="General">
     <entry name="battery" type="String"><default>BAT0</default></entry>
     <entry name="cells" type="Int"><default>4</default></entry>
-    <entry name="interval" type="Int"><default>10</default></entry>
+    <entry name="interval" type="Int"><default>60</default></entry>
   </group>
 </kcfg>
