@@ -14,7 +14,7 @@ Tested on a TUXEDO laptop (Uniwill EC, 4 × LiHV cells) with TUXEDO OS / Plasma 
   capacity vs. design.
 - **Plot tab**: cell voltage, estimated charge or power over 1 h / 6 h / 24 h. The history is
   stored in `~/.local/state/voltage-battery-level-monitor/history.csv` and survives restarts.
-- **Options tab**: shows what the widget *guesses* about your pack (number of cells, Li-ion
+- **Options tab**: auto-detects the system battery (choose one if there are several), shows what the widget *guesses* about your pack (number of cells, Li-ion
   4.2 V vs. LiHV 4.35 V) and lets you override it.
 
 ## Install

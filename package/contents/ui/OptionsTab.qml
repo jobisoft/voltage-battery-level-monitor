@@ -40,10 +40,17 @@ ColumnLayout {
             currentIndex: Math.max(0, keys.indexOf(Plasmoid.configuration.chemistry))
             onActivated: Plasmoid.configuration.chemistry = keys[currentIndex]
         }
-        PlasmaComponents.TextField {
-            Kirigami.FormData.label: i18n("Battery device:")
-            text: Plasmoid.configuration.battery
-            onEditingFinished: if (text.length) Plasmoid.configuration.battery = text
+        PlasmaComponents.ComboBox {
+            Kirigami.FormData.label: i18n("Battery:")
+            visible: r.batteries.length > 1
+            model: [i18n("Auto (%1)", r.batteries[0] || "?")].concat(r.batteries)
+            currentIndex: Math.max(0, r.batteries.indexOf(Plasmoid.configuration.battery) + 1)
+            onActivated: Plasmoid.configuration.battery = currentIndex === 0 ? "" : r.batteries[currentIndex - 1]
+        }
+        PlasmaComponents.Label {
+            Kirigami.FormData.label: i18n("Battery:")
+            visible: r.batteries.length <= 1
+            text: r.device ? i18n("%1 (detected)", r.device) : i18n("none found")
         }
         QQC2.SpinBox {
             Kirigami.FormData.label: i18n("Update interval (s):")

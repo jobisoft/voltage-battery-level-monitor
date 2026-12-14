@@ -18,6 +18,8 @@ PlasmoidItem {
     property string profile: ""
     property real chargeFull: 0
     property real chargeFullDesign: 0
+    property string device: ""      // battery actually in use, e.g. BAT0
+    property var batteries: []      // all system batteries found
     property real vMinDesign: 0
     property real vMaxDesign: 0
 
@@ -68,6 +70,8 @@ PlasmoidItem {
             var out = data["stdout"] || "";
             var m = {};
             out.split("\n").forEach(l => { var i = l.indexOf("="); if (i > 0) m[l.slice(0, i)] = l.slice(i + 1).trim(); });
+            if (m.bats !== undefined) root.batteries = m.bats ? m.bats.split(",") : [];
+            if (m.device !== undefined) root.device = m.device;
             if (m.voltage_now) {
                 root.voltage = parseInt(m.voltage_now) / 1e6;
                 var c = Math.abs(parseInt(m.current_now || "0")) / 1e6;
@@ -130,10 +134,19 @@ PlasmoidItem {
     Component.onCompleted: store.connectSource("# load\ntail -n " + maxLines() + " " + histFile + " 2>/dev/null")
 
     function poll() {
-        var d = "/sys/class/power_supply/" + Plasmoid.configuration.battery.replace(/[^A-Za-z0-9_.-]/g, "");
-        exec.connectSource("for f in voltage_now current_now status capacity charge_full charge_full_design voltage_min_design voltage_max_design; do echo \"$f=$(cat " + d + "/$f 2>/dev/null)\"; done; "
-            + "echo \"ac=$(cat /sys/class/power_supply/A*/online 2>/dev/null | head -1)\"; "
-            + "echo \"profile=$(cat /sys/devices/platform/tuxedo_keyboard/charging_profile/charging_profile 2>/dev/null)\"" );
+        // Finds system batteries (type=Battery, not peripherals), uses the configured one
+        // if it exists, otherwise the first one, and prints key=value lines.
+        var want = Plasmoid.configuration.battery.replace(/[^A-Za-z0-9_.-]/g, "");
+        var sh = [
+            "P=/sys/class/power_supply; bats=; first=",
+            "for d in $P/*; do n=${d##*/}; [ \"$(cat $d/type 2>/dev/null)\" = Battery ] || continue; [ \"$(cat $d/scope 2>/dev/null)\" = Device ] && continue; bats=\"$bats,$n\"; [ -z \"$first\" ] && first=$n; done",
+            "dev=$first; case \",$bats,\" in *\",'" + want + "',\"*) dev='" + want + "';; esac",
+            "echo \"bats=${bats#,}\"; echo \"device=$dev\"",
+            "for f in voltage_now current_now status capacity charge_full charge_full_design voltage_min_design voltage_max_design; do echo \"$f=$(cat $P/$dev/$f 2>/dev/null)\"; done",
+            "echo \"ac=$(cat $P/A*/online 2>/dev/null | head -1)\"",
+            "echo \"profile=$(cat /sys/devices/platform/tuxedo_keyboard/charging_profile/charging_profile 2>/dev/null)\""
+        ].join("\n");
+        exec.connectSource(sh);
     }
 
     Timer {

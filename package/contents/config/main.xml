@@ -4,7 +4,8 @@
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
-    <entry name="battery" type="String"><default>BAT0</default></entry>
+    <!-- empty = auto-detect the first system battery -->
+    <entry name="battery" type="String"><default></default></entry>
     <!-- 0 = auto-detect -->
     <entry name="cells" type="Int"><default>0</default></entry>
     <!-- auto | liion | lihv -->
