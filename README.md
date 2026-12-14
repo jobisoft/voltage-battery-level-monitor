@@ -28,7 +28,7 @@ Then right-click the panel → *Edit Panel* → *Add Widgets…* → "Voltage Ba
 
 ### 1. `install.sh` (recommended)
 ```sh
-git clone https://github.com/<your-github-name>/voltage-battery-level-monitor
+git clone https://github.com/jobisoft/voltage-battery-level-monitor
 cd voltage-battery-level-monitor
 ./install.sh
 ```
