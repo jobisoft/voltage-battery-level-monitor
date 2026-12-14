@@ -18,6 +18,8 @@ PlasmoidItem {
     property string profile: ""
     property real chargeFull: 0
     property real chargeFullDesign: 0
+    property real vMinDesign: 0
+    property real vMaxDesign: 0
 
     // ---- history (persisted as CSV: epoch,packVolt,signedAmp) ----
     readonly property string histDir: "$HOME/.local/state/voltage-battery-level-monitor"
@@ -29,9 +31,13 @@ PlasmoidItem {
     property string graphMode: "cell"
     property bool ready: false
 
-    readonly property int cells: Plasmoid.configuration.cells
+    readonly property int pollInterval: Plasmoid.configuration.interval
+    // what we guess from sysfs vs. what the user configured (0 / "auto" = use the guess)
+    readonly property var detected: Curve.detect(vMinDesign, vMaxDesign, voltage)
+    readonly property int cells: Plasmoid.configuration.cells > 0 ? Plasmoid.configuration.cells : detected.cells
+    readonly property string chem: Plasmoid.configuration.chemistry !== "auto" ? Plasmoid.configuration.chemistry : detected.chem
     readonly property real cellVoltage: cells > 0 ? voltage / cells : 0
-    readonly property real realPercent: Curve.percent(cellVoltage)
+    readonly property real realPercent: Curve.percent(cellVoltage, chem)
     // Voltage only reflects charge when the battery is at rest.
     readonly property bool atRest: Math.abs(current) < 0.15
     // signed: + charging, - discharging
@@ -72,6 +78,8 @@ PlasmoidItem {
                 root.profile = m.profile || "";
                 root.chargeFull = parseFloat(m.charge_full || "0");
                 root.chargeFullDesign = parseFloat(m.charge_full_design || "0");
+                root.vMinDesign = parseFloat(m.voltage_min_design || "0") / 1e6;
+                root.vMaxDesign = parseFloat(m.voltage_max_design || "0") / 1e6;
                 root.ready = true;
                 root.recordSample();
             }
@@ -123,7 +131,7 @@ PlasmoidItem {
 
     function poll() {
         var d = "/sys/class/power_supply/" + Plasmoid.configuration.battery.replace(/[^A-Za-z0-9_.-]/g, "");
-        exec.connectSource("for f in voltage_now current_now status capacity charge_full charge_full_design; do echo \"$f=$(cat " + d + "/$f 2>/dev/null)\"; done; "
+        exec.connectSource("for f in voltage_now current_now status capacity charge_full charge_full_design voltage_min_design voltage_max_design; do echo \"$f=$(cat " + d + "/$f 2>/dev/null)\"; done; "
             + "echo \"ac=$(cat /sys/class/power_supply/A*/online 2>/dev/null | head -1)\"; "
             + "echo \"profile=$(cat /sys/devices/platform/tuxedo_keyboard/charging_profile/charging_profile 2>/dev/null)\"" );
     }
@@ -159,73 +167,20 @@ PlasmoidItem {
         Layout.minimumHeight: Kirigami.Units.gridUnit * 22
         spacing: Kirigami.Units.smallSpacing
 
-        PlasmaComponents.Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: root.label
-            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 3
-        }
-        PlasmaComponents.ProgressBar {
+        PlasmaComponents.TabBar {
+            id: tabs
             Layout.fillWidth: true
-            from: 0; to: 100
-            value: root.realPercent
+            PlasmaComponents.TabButton { text: i18n("Info"); icon.name: "dialog-information" }
+            PlasmaComponents.TabButton { text: i18n("Plot"); icon.name: "office-chart-line" }
+            PlasmaComponents.TabButton { text: i18n("Options"); icon.name: "configure" }
         }
-        PlasmaComponents.Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: root.stateText
-            font.bold: true
-        }
-        GridLayout {
-            columns: 2
+        StackLayout {
             Layout.fillWidth: true
-            PlasmaComponents.Label { text: i18n("Pack voltage") }
-            PlasmaComponents.Label { text: root.voltage.toFixed(3) + " V" }
-            PlasmaComponents.Label { text: i18n("Per cell (%1 cells)", root.cells) }
-            PlasmaComponents.Label { text: root.cellVoltage.toFixed(3) + " V" }
-            PlasmaComponents.Label { text: i18n("OS reports") }
-            PlasmaComponents.Label { text: root.osCapacity + "% (" + root.status + ")" }
-            PlasmaComponents.Label { text: i18n("Current") }
-            PlasmaComponents.Label { text: (root.signedCurrent > 0 ? "+" : "") + root.signedCurrent.toFixed(2) + " A" }
-            PlasmaComponents.Label { text: i18n("Power") }
-            PlasmaComponents.Label { text: (root.powerW > 0 ? "+" : "") + root.powerW.toFixed(1) + " W" }
-            PlasmaComponents.Label { text: i18n("AC adapter") }
-            PlasmaComponents.Label { text: root.acOnline ? i18n("connected") : i18n("not connected") }
-            PlasmaComponents.Label { text: i18n("Charge limit profile") }
-            PlasmaComponents.Label { text: root.profile === "" ? i18n("n/a") : root.profile + (root.limitActive ? i18n(" (80% limit)") : "") }
-            PlasmaComponents.Label { text: i18n("Capacity vs. design") }
-            PlasmaComponents.Label { text: root.health >= 0 ? root.health.toFixed(1) + " %" : i18n("n/a") }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            PlasmaComponents.ComboBox {
-                id: modeBox
-                Layout.fillWidth: true
-                model: [i18n("Cell voltage"), i18n("Charge (estimate)"), i18n("Power")]
-                currentIndex: ["cell", "percent", "power"].indexOf(root.graphMode)
-                onActivated: root.graphMode = ["cell", "percent", "power"][currentIndex]
-            }
-            PlasmaComponents.ComboBox {
-                id: windowBox
-                model: [i18n("1 h"), i18n("6 h"), i18n("24 h")]
-                currentIndex: [3600, 21600, 86400].indexOf(root.graphWindow)
-                onActivated: root.graphWindow = [3600, 21600, 86400][currentIndex]
-            }
-        }
-        HistoryGraph {
-            id: graph
-            Layout.fillWidth: true
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 8
-            points: root.history
-            cells: root.cells
-            mode: root.graphMode
-            windowSec: root.graphWindow
-            maxGapSec: Math.max(600, 3 * Plasmoid.configuration.interval)
-        }
-        PlasmaComponents.Label {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            opacity: 0.7
-            visible: !root.atRest
-            text: i18n("Battery is charging/discharging, so voltage is skewed. Value is only a rough estimate (~).")
+            Layout.fillHeight: true
+            currentIndex: tabs.currentIndex
+            InfoTab { r: root }
+            PlotTab { r: root }
+            OptionsTab { r: root }
         }
     }
 }

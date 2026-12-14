@@ -1,6 +1,6 @@
 {
     "KPlugin": {
-        "Authors": [{ "Name": "John" }],
+        "Authors": [{ "Name": "John Bieling" }],
         "Id": "org.voltagebatterylevel.monitor",
         "Name": "Voltage Battery Level",
         "Name[de]": "Akkustand nach Spannung",
@@ -8,8 +8,8 @@
         "Description[de]": "Zeigt den echten Akkustand, geschätzt aus der Zellspannung (nützlich, wenn die Firmware das Laden begrenzt, aber 100% meldet)",
         "Category": "System Information",
         "Icon": "battery",
-        "License": "GPL-3.0+",
-        "Version": "0.1.0",
+        "License": "MPL-2.0",
+        "Version": "0.2.0",
         "EnabledByDefault": true
     },
     "KPackageStructure": "Plasma/Applet",

@@ -5,7 +5,10 @@
   <kcfgfile name=""/>
   <group name="General">
     <entry name="battery" type="String"><default>BAT0</default></entry>
-    <entry name="cells" type="Int"><default>4</default></entry>
+    <!-- 0 = auto-detect -->
+    <entry name="cells" type="Int"><default>0</default></entry>
+    <!-- auto | liion | lihv -->
+    <entry name="chemistry" type="String"><default>auto</default></entry>
     <entry name="interval" type="Int"><default>60</default></entry>
   </group>
 </kcfg>

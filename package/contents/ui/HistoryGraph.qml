@@ -7,6 +7,7 @@ Canvas {
     id: g
     property var points: []
     property int cells: 4
+    property string chem: "lihv"
     property int windowSec: 86400
     property string mode: "cell"      // cell | percent | power
     property int maxGapSec: 600
@@ -14,6 +15,7 @@ Canvas {
 
     onPointsChanged: requestPaint()
     onCellsChanged: requestPaint()
+    onChemChanged: requestPaint()
     onWindowSecChanged: requestPaint()
     onModeChanged: requestPaint()
     onTickChanged: requestPaint()
@@ -23,7 +25,7 @@ Canvas {
     function value(p) {
         if (mode === "power") return p.v * p.i;
         var cv = p.v / Math.max(1, cells);
-        return mode === "percent" ? Curve.percent(cv) : cv;
+        return mode === "percent" ? Curve.percent(cv, chem) : cv;
     }
     function fmt(y) {
         if (mode === "power") return y.toFixed(1) + " W";
