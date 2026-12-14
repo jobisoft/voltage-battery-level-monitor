@@ -78,31 +78,52 @@ Canvas {
             hi = steps[steps.length - 1];
             for (var q = 0; q < steps.length; q++) if (steps[q] >= hiData) { hi = steps[q]; break; }
         }
-        // light grid + labels at 0, 50 %, 100 % of the scale
-        for (var gi = 0; gi <= 2; gi++) {
-            var gv = hi * gi / 2, gy = padT + h - gi / 2 * h;
-            if (gi > 0 && gi < 2) {
-                ctx.strokeStyle = Qt.rgba(text.r, text.g, text.b, 0.12);
-                ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + w, gy); ctx.stroke();
+        var blue = "#3daee9";                       // Breeze blue
+        var fill = Qt.rgba(0.24, 0.68, 0.91, 0.30); // semi-transparent area
+        var bottom = padT + h;
+
+        // dotted helper lines every 20 % of the scale, label at each
+        var gridColor = Qt.rgba(text.r, text.g, text.b, 0.35);
+        for (var gi = 0; gi <= 5; gi++) {
+            var gy = bottom - gi / 5 * h;
+            if (gi > 0 && gi < 5) {
+                ctx.fillStyle = gridColor;
+                for (var gx = padL + 1; gx < padL + w - 1; gx += 4) ctx.fillRect(gx, Math.round(gy), 2, 1);
             }
             ctx.fillStyle = text;
-            ctx.fillText(fmt(gv), 2, gi === 2 ? gy + 9 : (gi === 0 ? gy : gy + 4));
+            ctx.fillText(fmt(hi * gi / 5), 2, gi === 5 ? gy + 9 : (gi === 0 ? gy : gy + 4));
         }
 
+        function yOf(v) { return bottom - Math.min(1, v / hi) * h; }
         var gapPx = maxGapSec / windowSec * w;
-        ctx.strokeStyle = line; ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        for (var j = 0; j < pts.length; j++) {
-            var px = padL + pts[j].x + 0.5, py = padT + h - (pts[j].y - lo) / (hi - lo) * h;
-            if (j === 0 || pts[j].x - pts[j - 1].x > gapPx) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
-        // single isolated points (after gaps) stay visible
-        ctx.fillStyle = line;
-        for (var n = 0; n < pts.length; n++) {
-            var iso = (n === 0 || pts[n].x - pts[n - 1].x > gapPx) && (n === pts.length - 1 || pts[n + 1].x - pts[n].x > gapPx);
-            if (iso) ctx.fillRect(padL + pts[n].x - 1, padT + h - (pts[n].y - lo) / (hi - lo) * h - 1, 3, 3);
+
+        // split into runs without gaps, draw filled area + line per run
+        var start = 0;
+        for (var j = 1; j <= pts.length; j++) {
+            if (j < pts.length && pts[j].x - pts[j - 1].x <= gapPx) continue;
+            var run = pts.slice(start, j);
+            start = j;
+            if (run.length === 1) {
+                ctx.fillStyle = blue;
+                ctx.fillRect(padL + run[0].x - 1, yOf(run[0].y) - 1, 3, 3);
+                continue;
+            }
+            ctx.beginPath();
+            ctx.moveTo(padL + run[0].x + 0.5, bottom);
+            for (var r = 0; r < run.length; r++) ctx.lineTo(padL + run[r].x + 0.5, yOf(run[r].y));
+            ctx.lineTo(padL + run[run.length - 1].x + 0.5, bottom);
+            ctx.closePath();
+            ctx.fillStyle = fill;
+            ctx.fill();
+
+            ctx.beginPath();
+            for (var r2 = 0; r2 < run.length; r2++) {
+                var px = padL + run[r2].x + 0.5, py = yOf(run[r2].y);
+                if (r2 === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.strokeStyle = blue;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
         }
     }
 }
