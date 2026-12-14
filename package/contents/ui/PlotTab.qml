@@ -11,7 +11,7 @@ ColumnLayout {
         Layout.fillWidth: true
         PlasmaComponents.ComboBox {
             Layout.fillWidth: true
-            model: [i18n("Cell voltage"), i18n("Charge (estimate)"), i18n("Power")]
+            model: [i18n("Cell voltage"), i18n("Charge (estimate)"), i18n("Power (abs.)")]
             currentIndex: ["cell", "percent", "power"].indexOf(r.graphMode)
             onActivated: r.graphMode = ["cell", "percent", "power"][currentIndex]
         }

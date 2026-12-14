@@ -23,7 +23,7 @@ Canvas {
     onHeightChanged: requestPaint()
 
     function value(p) {
-        if (mode === "power") return p.v * p.i;
+        if (mode === "power") return Math.abs(p.v * p.i);   // magnitude, so 0 can stay at the bottom
         var cv = p.v / Math.max(1, cells);
         return mode === "percent" ? Curve.percent(cv, chem) : cv;
     }
@@ -52,12 +52,12 @@ Canvas {
             var b = Math.min(w - 1, Math.floor((p.t - t0) / windowSec * w));
             sum[b] += value(p); cnt[b]++;
         }
-        var pts = [], lo = Infinity, hi = -Infinity;
+        var pts = [], lo = 0, hi = 0, hiData = 0;
         for (var x = 0; x < w; x++) {
             if (!cnt[x]) continue;
             var y = sum[x] / cnt[x];
             pts.push({ x: x, y: y });
-            lo = Math.min(lo, y); hi = Math.max(hi, y);
+            hiData = Math.max(hiData, y);
         }
         var text = Kirigami.Theme.textColor, line = Kirigami.Theme.highlightColor;
         ctx.font = "10px sans-serif";
@@ -69,10 +69,25 @@ Canvas {
         ctx.fillText(i18n("now"), padL + w - 18, height - 3);
         if (pts.length === 0) { ctx.fillText(i18n("no data yet"), padL + 8, padT + h / 2); return; }
 
-        if (hi - lo < 1e-6) { var d = mode === "cell" ? 0.01 : 1; lo -= d; hi += d; }
-        var m = (hi - lo) * 0.08; lo -= m; hi += m;
-        ctx.fillText(fmt(hi), 2, padT + 9);
-        ctx.fillText(fmt(lo), 2, padT + h);
+        // Fixed scale with 0 at the bottom (power: top rounded up to a "nice" value)
+        lo = 0;
+        if (mode === "percent") hi = 100;
+        else if (mode === "cell") hi = 4.5;
+        else {
+            var steps = [5, 10, 20, 30, 50, 75, 100, 150, 200, 300];
+            hi = steps[steps.length - 1];
+            for (var q = 0; q < steps.length; q++) if (steps[q] >= hiData) { hi = steps[q]; break; }
+        }
+        // light grid + labels at 0, 50 %, 100 % of the scale
+        for (var gi = 0; gi <= 2; gi++) {
+            var gv = hi * gi / 2, gy = padT + h - gi / 2 * h;
+            if (gi > 0 && gi < 2) {
+                ctx.strokeStyle = Qt.rgba(text.r, text.g, text.b, 0.12);
+                ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + w, gy); ctx.stroke();
+            }
+            ctx.fillStyle = text;
+            ctx.fillText(fmt(gv), 2, gi === 2 ? gy + 9 : (gi === 0 ? gy : gy + 4));
+        }
 
         var gapPx = maxGapSec / windowSec * w;
         ctx.strokeStyle = line; ctx.lineWidth = 1.5;
