@@ -14,6 +14,10 @@ PlasmoidItem {
     property real current: 0        // A, signed by status
     property string status: ""
     property int osCapacity: -1
+    property bool acOnline: false
+    property string profile: ""
+    property real chargeFull: 0
+    property real chargeFullDesign: 0
     property bool ready: false
 
     readonly property int cells: Plasmoid.configuration.cells
@@ -21,6 +25,19 @@ PlasmoidItem {
     readonly property real realPercent: Curve.percent(cellVoltage)
     // Voltage only reflects charge when the battery is at rest.
     readonly property bool atRest: Math.abs(current) < 0.15
+    // signed: + charging, - discharging
+    readonly property real signedCurrent: status === "Discharging" ? -current : (status === "Charging" ? current : 0)
+    readonly property real powerW: voltage * signedCurrent
+    readonly property bool limitActive: profile === "stationary"
+    readonly property real health: chargeFullDesign > 0 ? 100 * chargeFull / chargeFullDesign : -1
+    readonly property string stateText: {
+        if (status === "Charging") return i18n("Charging");
+        if (status === "Discharging") return i18n("Discharging");
+        if (acOnline) return limitActive ? i18n("Plugged in – charging paused (limit active)") : i18n("Plugged in – not charging");
+        return i18n("Idle");
+    }
+    readonly property string iconName: status === "Charging" ? "battery-full-charging-symbolic"
+        : (status === "Discharging" ? "battery-full-symbolic" : "battery-full-charged-symbolic")
     readonly property string label: ready ? (atRest ? "" : "~") + Math.round(realPercent) + "%" : "…"
 
     toolTipMainText: i18n("Real charge (from voltage)")
@@ -42,6 +59,10 @@ PlasmoidItem {
                 root.current = c;
                 root.status = m.status || "";
                 root.osCapacity = parseInt(m.capacity || "-1");
+                root.acOnline = m.ac === "1";
+                root.profile = m.profile || "";
+                root.chargeFull = parseFloat(m.charge_full || "0");
+                root.chargeFullDesign = parseFloat(m.charge_full_design || "0");
                 root.ready = true;
             }
             disconnectSource(source);
@@ -50,7 +71,9 @@ PlasmoidItem {
 
     function poll() {
         var d = "/sys/class/power_supply/" + Plasmoid.configuration.battery.replace(/[^A-Za-z0-9_.-]/g, "");
-        exec.connectSource("for f in voltage_now current_now status capacity; do echo \"$f=$(cat " + d + "/$f 2>/dev/null)\"; done");
+        exec.connectSource("for f in voltage_now current_now status capacity charge_full charge_full_design; do echo \"$f=$(cat " + d + "/$f 2>/dev/null)\"; done; "
+            + "echo \"ac=$(cat /sys/class/power_supply/A*/online 2>/dev/null | head -1)\"; "
+            + "echo \"profile=$(cat /sys/devices/platform/tuxedo_keyboard/charging_profile/charging_profile 2>/dev/null)\"" );
     }
 
     Timer {
@@ -71,7 +94,7 @@ PlasmoidItem {
             anchors.centerIn: parent
             spacing: Kirigami.Units.smallSpacing
             Kirigami.Icon {
-                source: "battery-full-symbolic"
+                source: root.iconName
                 Layout.preferredHeight: Kirigami.Units.iconSizes.small
                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
             }
@@ -81,7 +104,7 @@ PlasmoidItem {
 
     fullRepresentation: ColumnLayout {
         Layout.minimumWidth: Kirigami.Units.gridUnit * 16
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 9
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 13
         spacing: Kirigami.Units.smallSpacing
 
         PlasmaComponents.Label {
@@ -94,6 +117,11 @@ PlasmoidItem {
             from: 0; to: 100
             value: root.realPercent
         }
+        PlasmaComponents.Label {
+            Layout.alignment: Qt.AlignHCenter
+            text: root.stateText
+            font.bold: true
+        }
         GridLayout {
             columns: 2
             Layout.fillWidth: true
@@ -104,7 +132,15 @@ PlasmoidItem {
             PlasmaComponents.Label { text: i18n("OS reports") }
             PlasmaComponents.Label { text: root.osCapacity + "% (" + root.status + ")" }
             PlasmaComponents.Label { text: i18n("Current") }
-            PlasmaComponents.Label { text: root.current.toFixed(2) + " A" }
+            PlasmaComponents.Label { text: (root.signedCurrent > 0 ? "+" : "") + root.signedCurrent.toFixed(2) + " A" }
+            PlasmaComponents.Label { text: i18n("Power") }
+            PlasmaComponents.Label { text: (root.powerW > 0 ? "+" : "") + root.powerW.toFixed(1) + " W" }
+            PlasmaComponents.Label { text: i18n("AC adapter") }
+            PlasmaComponents.Label { text: root.acOnline ? i18n("connected") : i18n("not connected") }
+            PlasmaComponents.Label { text: i18n("Charge limit profile") }
+            PlasmaComponents.Label { text: root.profile === "" ? i18n("n/a") : root.profile + (root.limitActive ? i18n(" (80% limit)") : "") }
+            PlasmaComponents.Label { text: i18n("Capacity vs. design") }
+            PlasmaComponents.Label { text: root.health >= 0 ? root.health.toFixed(1) + " %" : i18n("n/a") }
         }
         PlasmaComponents.Label {
             Layout.fillWidth: true
