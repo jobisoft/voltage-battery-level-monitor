@@ -18,6 +18,15 @@ PlasmoidItem {
     property string profile: ""
     property real chargeFull: 0
     property real chargeFullDesign: 0
+
+    // ---- history (persisted as CSV: epoch,packVolt,signedAmp) ----
+    readonly property string histDir: "$HOME/.local/state/voltage-battery-level-monitor"
+    readonly property string histFile: histDir + "/history.csv"
+    readonly property int keepSec: 86400
+    property var history: []
+    property int sampleCount: 0
+    property int graphWindow: 86400
+    property string graphMode: "cell"
     property bool ready: false
 
     readonly property int cells: Plasmoid.configuration.cells
@@ -64,10 +73,53 @@ PlasmoidItem {
                 root.chargeFull = parseFloat(m.charge_full || "0");
                 root.chargeFullDesign = parseFloat(m.charge_full_design || "0");
                 root.ready = true;
+                root.recordSample();
             }
             disconnectSource(source);
         }
     }
+
+    function maxLines() { return Math.ceil(keepSec / Math.max(1, Plasmoid.configuration.interval)) + 100; }
+
+    function recordSample() {
+        var t = Math.floor(Date.now() / 1000);
+        var sample = { t: t, v: voltage, i: signedCurrent };
+        var h = history.slice();
+        h.push(sample);
+        var cutoff = t - keepSec;
+        while (h.length && h[0].t < cutoff) h.shift();
+        history = h;
+        sampleCount++;
+        var cmd = "mkdir -p " + histDir + " && echo '" + t + "," + voltage.toFixed(3) + "," + signedCurrent.toFixed(3) + "' >> " + histFile;
+        // prune the file now and then so it does not grow forever
+        if (sampleCount % 500 === 0)
+            cmd += " && tail -n " + maxLines() + " " + histFile + " > " + histFile + ".tmp && mv " + histFile + ".tmp " + histFile;
+        store.connectSource(cmd);
+    }
+
+    Plasma5Support.DataSource {
+        id: store
+        engine: "executable"
+        connectedSources: []
+        onNewData: (source, data) => {
+            if (source.indexOf("# load") === 0) {
+                var lines = (data["stdout"] || "").split("\n"), loaded = [];
+                var cutoff = Date.now() / 1000 - root.keepSec;
+                lines.forEach(l => {
+                    var f = l.split(",");
+                    if (f.length === 3) {
+                        var t = parseInt(f[0]), v = parseFloat(f[1]), i = parseFloat(f[2]);
+                        if (t > cutoff && v > 0) loaded.push({ t: t, v: v, i: i });
+                    }
+                });
+                // keep samples recorded before the load finished
+                root.history = loaded.concat(root.history.filter(p => loaded.length === 0 || p.t > loaded[loaded.length - 1].t));
+            }
+            disconnectSource(source);
+        }
+    }
+
+    Component.onCompleted: store.connectSource("# load\ntail -n " + maxLines() + " " + histFile + " 2>/dev/null")
 
     function poll() {
         var d = "/sys/class/power_supply/" + Plasmoid.configuration.battery.replace(/[^A-Za-z0-9_.-]/g, "");
@@ -103,8 +155,8 @@ PlasmoidItem {
     }
 
     fullRepresentation: ColumnLayout {
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 16
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 13
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 22
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 22
         spacing: Kirigami.Units.smallSpacing
 
         PlasmaComponents.Label {
@@ -141,6 +193,32 @@ PlasmoidItem {
             PlasmaComponents.Label { text: root.profile === "" ? i18n("n/a") : root.profile + (root.limitActive ? i18n(" (80% limit)") : "") }
             PlasmaComponents.Label { text: i18n("Capacity vs. design") }
             PlasmaComponents.Label { text: root.health >= 0 ? root.health.toFixed(1) + " %" : i18n("n/a") }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            PlasmaComponents.ComboBox {
+                id: modeBox
+                Layout.fillWidth: true
+                model: [i18n("Cell voltage"), i18n("Charge (estimate)"), i18n("Power")]
+                currentIndex: ["cell", "percent", "power"].indexOf(root.graphMode)
+                onActivated: root.graphMode = ["cell", "percent", "power"][currentIndex]
+            }
+            PlasmaComponents.ComboBox {
+                id: windowBox
+                model: [i18n("1 h"), i18n("6 h"), i18n("24 h")]
+                currentIndex: [3600, 21600, 86400].indexOf(root.graphWindow)
+                onActivated: root.graphWindow = [3600, 21600, 86400][currentIndex]
+            }
+        }
+        HistoryGraph {
+            id: graph
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 8
+            points: root.history
+            cells: root.cells
+            mode: root.graphMode
+            windowSec: root.graphWindow
+            maxGapSec: Math.max(600, 3 * Plasmoid.configuration.interval)
         }
         PlasmaComponents.Label {
             Layout.fillWidth: true
